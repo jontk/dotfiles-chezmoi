@@ -264,7 +264,6 @@ _ide_helper_models.php
 *.su
 *.idb
 *.pdb
-*.mod*
 *.cmd
 .tmp_versions/
 modules.order
@@ -449,6 +448,15 @@ docker-compose*.yml
 # === Claude Code ===
 .claude/
 CLAUDE.md
+.claude-loop.env
+.agent-loop.env
+.agent-loop/*
+
+# === Codex ===
+.codex
+
+# === Beads ===
+.beads/
 
 # === Claude Flow==
 .claude-flow/

@@ -460,6 +460,13 @@
     line-numbers-right-style = cyan
     line-numbers-minus-style = 124
     line-numbers-plus-style = 28
+{{- if eq .chezmoi.os "linux" }}
+
+# Repos on the NFS export are owned by another uid
+[safe]
+	directory = /mnt/export/jontk/src/github.com/*
+	directory = /mnt/export/jontk/src/github.com/jontk/nixconf
+{{- end }}
 
 {{- if .features.work_specific }}
 # Conditional includes for work configuration
