@@ -3,6 +3,8 @@
 # macOS-only files
 .config/karabiner/
 Library/
+.config/homebrew/
+.docker/config.json
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}

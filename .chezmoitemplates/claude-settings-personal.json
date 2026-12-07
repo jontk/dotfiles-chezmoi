@@ -119,7 +119,6 @@
       "Bash(eval:*)",
       "Bash(exec:*)"
     ],
-    "defaultMode": "default",
     "additionalDirectories": [
       "../",
       "../../"
