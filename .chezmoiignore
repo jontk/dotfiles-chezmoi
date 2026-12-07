@@ -3,11 +3,25 @@
 # macOS-only files
 .config/karabiner/
 Library/
+.config/homebrew/
+.docker/config.json
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}
 # Linux-only files
 .config/systemd/
+.config/sway/
+.config/waybar/
+.config/wofi/
+.config/dunst/
+.config/foot/
+.config/gtk-3.0/
+.config/gtk-4.0/
+.gtkrc-2.0
+.config/mimeapps.list
+.config/user-dirs.dirs
+.local/share/applications/
+.local/bin/enable-systemd-services.sh
 {{- end }}
 
 # Profile-specific ignores
@@ -54,8 +68,9 @@ Library/
 {{- end }}
 
 {{- if or (eq .profile "minimal") (eq .profile "server") }}
-# Skip Claude Code config on minimal/server profiles
+# Skip Claude Code and Codex config on minimal/server profiles
 .claude/
+.codex/
 {{- end }}
 
 {{- if eq .profile "minimal" }}
@@ -77,6 +92,7 @@ Library/
 .github/
 .gitignore
 .devcontainer/
+docker-compose.sway.yml
 README.md
 LICENSE
 CONTRIBUTING.md

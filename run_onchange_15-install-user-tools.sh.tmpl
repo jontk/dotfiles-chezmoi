@@ -268,7 +268,9 @@ if [[ "$BUN_INSTALLED" != "$BUN_VERSION" ]]; then
     echo "Installing bun v${BUN_VERSION}..."
     export BUN_INSTALL="$HOME/.bun"
     mkdir -p "$BUN_INSTALL/bin"
-    curl -fsSL https://bun.sh/install | bash -s "bun-v${BUN_VERSION}" >/dev/null 2>&1
+    # SHELL=/bin/sh stops the installer appending PATH lines to ~/.zshrc or
+    # ~/.bashrc (both chezmoi-managed); environment.sh already adds bun to PATH
+    curl -fsSL https://bun.sh/install | SHELL=/bin/sh bash -s "bun-v${BUN_VERSION}" >/dev/null 2>&1
     echo "  bun v${BUN_VERSION} installed"
 else
     echo "bun v${BUN_INSTALLED} already installed"
@@ -297,18 +299,49 @@ install_npm_global() {
     fi
 }
 
-# Claude Code - Anthropic's AI coding assistant
-install_npm_global "{{ .tools.claude_code.package }}" "claude"
-
 # Gemini CLI - Google's AI coding assistant
 install_npm_global "{{ .tools.gemini_cli.package }}" "gemini"
-
-# Codex - OpenAI's AI coding assistant
-install_npm_global "{{ .tools.codex.package }}" "codex"
 
 # Playwright CLI - browser automation for coding agents
 install_npm_global "{{ .tools.playwright_cli.package }}" "playwright-cli"
 {{- end }}
+
+# =============================================================================
+# Claude Code and Codex (official native installers)
+# =============================================================================
+# Installed with the vendors' own installers rather than bun: their npm
+# packages fetch the native binary in a postinstall step that bun skips, which
+# leaves a broken "claude"/"codex" wrapper. Both installers put the binary in
+# ~/.local/bin and keep it up to date themselves.
+echo ""
+echo "Installing Claude Code and Codex..."
+export PATH="$HOME/.local/bin:$PATH"  # stops the Codex installer editing shell profiles
+
+remove_bun_global() {
+    local package="$1"
+    if [[ -d "$HOME/.bun/install/global/node_modules/$package" ]] && command -v bun >/dev/null 2>&1; then
+        echo "  Removing bun-installed $package"
+        bun remove -g "$package" >/dev/null 2>&1 || true
+    fi
+}
+
+remove_bun_global "{{ .tools.claude_code.package }}"
+if [[ -x "$HOME/.local/bin/claude" ]]; then
+    echo "  claude already installed"
+else
+    echo "  Installing Claude Code..."
+    curl -fsSL {{ .tools.claude_code.installer }} | bash >/dev/null 2>&1 && \
+        echo "    claude installed" || echo "    Failed to install Claude Code"
+fi
+
+remove_bun_global "{{ .tools.codex.package }}"
+if [[ -x "$HOME/.local/bin/codex" ]]; then
+    echo "  codex already installed"
+else
+    echo "  Installing Codex..."
+    curl -fsSL {{ .tools.codex.installer }} | sh >/dev/null 2>&1 && \
+        echo "    codex installed" || echo "    Failed to install Codex"
+fi
 
 {{- if .features.python }}
 # =============================================================================
@@ -320,7 +353,9 @@ UV_INSTALLED=$(get_version uv "--version")
 
 if [[ "$UV_INSTALLED" != "$UV_VERSION" ]]; then
     echo "Installing uv v${UV_VERSION}..."
-    curl -fsSL https://astral.sh/uv/install.sh | env UV_VERSION="${UV_VERSION}" sh >/dev/null 2>&1
+    # UV_NO_MODIFY_PATH: don't append '. "$HOME/.local/bin/env"' to the
+    # chezmoi-managed shell rc files; environment.sh already adds ~/.local/bin
+    curl -fsSL https://astral.sh/uv/install.sh | env UV_VERSION="${UV_VERSION}" UV_NO_MODIFY_PATH=1 sh >/dev/null 2>&1
     echo "  uv v${UV_VERSION} installed"
 else
     echo "uv v${UV_INSTALLED} already installed"
@@ -582,8 +617,9 @@ echo ""
 echo "Installing terminal emulators..."
 
 # -----------------------------------------------------------------------------
-# Zig (needed for building Ghostty)
+# Zig (needed for building Ghostty on Linux)
 # -----------------------------------------------------------------------------
+{{- if ne .chezmoi.os "darwin" }}
 ZIG_VERSION="{{ .tools.zig.version }}"
 ZIG_DIR="$HOME/.local/zig"
 ZIG_INSTALLED=$("$ZIG_DIR/zig" version 2>/dev/null || echo "not-installed")
@@ -621,6 +657,7 @@ else
 fi
 
 export PATH="$ZIG_DIR:$PATH"
+{{- end }}
 
 # -----------------------------------------------------------------------------
 # Kitty (via official installer)
@@ -730,8 +767,9 @@ echo "    - starship"
 {{- end }}
 {{- if .features.nodejs }}
 echo "  Node.js: fnm (~/.local/bin/fnm), bun (~/.bun/bin/bun)"
-echo "  AI assistants: claude, gemini, codex"
+echo "  AI assistants (bun): gemini, playwright-cli"
 {{- end }}
+echo "  Claude Code, Codex: official installers (~/.local/bin)"
 {{- if .features.python }}
 echo "  Python: uv (~/.local/bin/uv)"
 {{- end }}
