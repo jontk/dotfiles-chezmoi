@@ -150,12 +150,43 @@ fi
 # ─── Check for sensitive data patterns (uses staged content) ─────────────────
 echo "Checking for sensitive data patterns..."
 
-# Assignment-based patterns to reduce false positives (key=value, key: value, key "value")
-SENSITIVE_PATTERN='(BEGIN[_ ](RSA|DSA|EC|OPENSSH|PGP)[_ ]PRIVATE[_ ]KEY|aws[_-]access[_-]key[_-]id\s*[:=]|aws[_-]secret[_-]access[_-]key\s*[:=]|AKIA[0-9A-Z]{16}|(api[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|SECRET[_-]KEY|password|passwd)\s*[:=]\s*["\x27]?.{8,}|ghp_[a-zA-Z0-9]{36}|gho_[a-zA-Z0-9]{36}|ghu_[a-zA-Z0-9]{36}|ghs_[a-zA-Z0-9]{36}|ghr_[a-zA-Z0-9]{36}|xox[baprs]-[0-9a-zA-Z-]+|eyJ[a-zA-Z0-9_-]*\.eyJ[a-zA-Z0-9_-]*|sk_live_[a-zA-Z0-9]+|rk_live_[a-zA-Z0-9]+|SG\.[a-zA-Z0-9_-]{22}\.[a-zA-Z0-9_-]{43}|"type"\s*:\s*"service_account"|postgres(ql)?://[^/\s]*:[^@/\s]+@|mysql://[^/\s]*:[^@/\s]+@|mongodb(\+srv)?://[^/\s]*:[^@/\s]+@)'
+# Fixed-format secrets: keys and tokens whose shape alone gives them away (case-sensitive).
+SENSITIVE_PATTERN='(BEGIN[_ ](RSA|DSA|EC|OPENSSH|PGP)[_ ]PRIVATE[_ ]KEY|aws[_-]access[_-]key[_-]id\s*[:=]|aws[_-]secret[_-]access[_-]key\s*[:=]|AKIA[0-9A-Z]{16}|gh[pousr]_[a-zA-Z0-9]{36}|xox[baprs]-[0-9a-zA-Z-]+|eyJ[a-zA-Z0-9_-]*\.eyJ[a-zA-Z0-9_-]*|sk_live_[a-zA-Z0-9]+|rk_live_[a-zA-Z0-9]+|SG\.[a-zA-Z0-9_-]{22}\.[a-zA-Z0-9_-]{43}|"type"\s*:\s*"service_account"|postgres(ql)?://[^/[:space:]]*:[^@/[:space:]]+@|mysql://[^/[:space:]]*:[^@/[:space:]]+@|mongodb(\+srv)?://[^/[:space:]]*:[^@/[:space:]]+@)'
+# Named secrets (case-insensitive: password, DB_PASSWORD, "apiKey", AUTH_TOKEN...), flagged only when
+# the value looks like a value rather than code: a quoted literal of 8+ characters without spaces, or
+# a bare token of 8+ token characters that ends the line. So `password: String`, `password: v.password`
+# and `fn hash(password: String)` pass; `password = "hunter2hunter2"` and `DB_PASSWORD=Xk9v...` don't. (secretscan:allow)
+# (grep -E reads \x27 literally inside brackets, so the quote characters come from Q.)
+Q="'"
+NAMED_SECRET_PATTERN="(api[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|password|passwd)[\"${Q}]?[[:space:]]*[:=][[:space:]]*([\"${Q}][^\"${Q}[:space:]]{8,}[\"${Q}]|[A-Za-z0-9_+/=.-]{8,}[[:space:]]*\$)"
+# Escape hatches, for a value you have checked:
+#   - a line containing "secretscan:allow" (in a comment) is never flagged;
+#   - .secretscan-ignore at the repository root lists path globs to skip, one per line, # comments
+#     (e.g. generated clients: src/gen/*).
+ALLOW_MARKER='secretscan:allow'
+ignore_globs=()
+if [[ -f .secretscan-ignore ]]; then
+    while IFS= read -r glob; do
+        glob="${glob%%#*}"; glob="${glob%"${glob##*[![:space:]]}"}"
+        [[ -n "$glob" ]] && ignore_globs+=("$glob")
+    done < .secretscan-ignore
+fi
+secretscan_ignored() {
+    local f="$1" g
+    for g in "${ignore_globs[@]}"; do
+        # shellcheck disable=SC2053  # the glob is meant to match
+        [[ "$f" == $g ]] && return 0
+    done
+    return 1
+}
 
 secrets_found=false
 for file in "${staged_files[@]}"; do
-    matches=$(git show ":0:$file" 2>/dev/null | grep -nE "$SENSITIVE_PATTERN" 2>/dev/null || true)
+    secretscan_ignored "$file" && continue
+    content=$(git show ":0:$file" 2>/dev/null)
+    matches=$( { printf '%s\n' "$content" | grep -nE "$SENSITIVE_PATTERN"
+                 printf '%s\n' "$content" | grep -niE "$NAMED_SECRET_PATTERN"; } 2>/dev/null \
+               | grep -v "$ALLOW_MARKER" | sort -t: -k1,1n -u || true)
     if [[ -n "$matches" ]]; then
         if [[ "$secrets_found" == "false" ]]; then
             printf '%b\n' "${YELLOW}Possible sensitive data found in staged content:${NC}"
@@ -177,7 +208,7 @@ if [[ "$secrets_found" == "true" ]]; then
         fi
     else
         printf '%b\n' "${RED}Error: Possible secrets detected in non-interactive mode. Aborting.${NC}"
-        printf '%b\n' "${RED}Review staged content and re-commit, or use --no-verify to bypass.${NC}"
+        printf '%b\n' "${RED}Review staged content and re-commit. For a checked value, add a 'secretscan:allow' comment on the line or list the path in .secretscan-ignore; or use --no-verify to bypass.${NC}"
         exit 1
     fi
 fi
