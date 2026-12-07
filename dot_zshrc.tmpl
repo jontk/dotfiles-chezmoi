@@ -311,3 +311,7 @@ if [[ -o interactive ]]; then
     fi
 fi
 {{- end }}
+
+# Nebius CLI (PATH and completion), if installed
+if [ -f "$HOME/.nebius/path.zsh.inc" ]; then source "$HOME/.nebius/path.zsh.inc"; fi
+if [ -f "$HOME/.nebius/completion.zsh.inc" ]; then source "$HOME/.nebius/completion.zsh.inc"; fi

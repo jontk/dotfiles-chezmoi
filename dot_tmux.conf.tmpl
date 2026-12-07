@@ -41,6 +41,10 @@ set -sa terminal-overrides ',ghostty:RGB'
 # Focus events (for vim/neovim)
 set -g focus-events on
 
+# Extended keys (lets Shift+Enter etc. reach apps like Claude Code)
+set -s extended-keys on
+set -as terminal-features 'xterm*:extkeys'
+
 # =============================================================================
 # Window/Pane Settings
 # =============================================================================
@@ -117,6 +121,7 @@ bind -r L resize-pane -R 5
 
 bind P new-window -n project -c "~/Projects"
 bind D new-window -n dotfiles -c "{{ .chezmoi.sourceDir }}"
+bind A display-popup -E -w 80% -h 80% "~/go/bin/tosk"
 
 # =============================================================================
 # Status Bar
